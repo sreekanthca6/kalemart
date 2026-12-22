@@ -1,0 +1,97 @@
+name: Power — Start / Stop Cluster
+
+# One-click on/off for the whole GCP deployment (Actions tab → Run workflow).
+# Stopping halts compute billing; disks + static IPs (~$25 USD/mo) remain, so
+# data, IPs, DNS and the Cloudflare tunnel all survive a stop/start cycle.
+
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: "What to do"
+        required: true
+        type: choice
+        options: [status, stop, start]
+        default: status
+
+concurrency:
+  group: power
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  actions: write             # enable/disable the scheduled smoke test
+  id-token: write            # needed for Workload Identity Federation
+
+env:
+  PROJECT: project-305939f8-def0-4db0-b42
+  ZONE: us-west1-b
+  SERVER: kalemart-k3s-server
+  AGENT: kalemart-k3s-agent
+  SITE_URL: https://kalemart.sreekanthp.com
+
+jobs:
+  power:
+    name: ${{ inputs.action }}
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      # Keyless GCP auth — no secrets stored, uses OIDC token from GitHub
+      - name: Authenticate to GCP
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: projects/1034455127668/locations/global/workloadIdentityPools/github-actions/providers/github
+          service_account: terraform-sa@project-305939f8-def0-4db0-b42.iam.gserviceaccount.com
+
+      - name: Setup gcloud
+        uses: google-github-actions/setup-gcloud@v2
+
+      - name: Stop
+        if: inputs.action == 'stop'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # Scheduled smoke test would fail every day while the site is down
+          gh workflow disable prod-smoke.yml || true
+          # Agent first so the server doesn't try to reschedule its pods
+          gcloud compute instances stop "$AGENT"  --project "$PROJECT" --zone "$ZONE"
+          gcloud compute instances stop "$SERVER" --project "$PROJECT" --zone "$ZONE"
+
+      - name: Start
+        if: inputs.action == 'start'
+        run: |
+          # Server first so the agent can rejoin the control plane on boot
+          gcloud compute instances start "$SERVER" --project "$PROJECT" --zone "$ZONE"
+          gcloud compute instances start "$AGENT"  --project "$PROJECT" --zone "$ZONE"
+
+      - name: Wait for site
+        if: inputs.action == 'start'
+        run: |
+          for i in $(seq 1 40); do
+            code=$(curl -s -o /dev/null -m 10 -w '%{http_code}' "$SITE_URL" || true)
+            echo "attempt $i: $code"
+            [ "$code" = "200" ] && exit 0
+            sleep 15
+          done
+          echo "::error::$SITE_URL not healthy after 10 minutes"
+          exit 1
+
+      - name: Re-enable smoke test
+        if: inputs.action == 'start'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow enable prod-smoke.yml
+
+      - name: Status
+        if: always()
+        run: |
+          {
+            echo '```'
+            gcloud compute instances list --project "$PROJECT" \
+              --filter="name~^kalemart-k3s" --format='table(name,status,EXTERNAL_IP)'
+            echo "site: $(curl -s -o /dev/null -m 10 -w '%{http_code}' "$SITE_URL" || echo down)"
+            echo '```'
+          } | tee -a "$GITHUB_STEP_SUMMARY"
