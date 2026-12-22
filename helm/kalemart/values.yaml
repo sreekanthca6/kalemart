@@ -45,6 +45,10 @@ backend:
     PGDATABASE: "kalemart"
     PGUSER: "kalemart"
     GRAFANA_URL: "https://grafana.sreekanthp.com"
+    # log = record supplier emails without sending; smtp = send (needs the kalemart-mail secret)
+    MAIL_MODE: "log"
+    SMTP_HOST: "smtp.gmail.com"
+    SMTP_PORT: "465"
     PROMETHEUS_URL: "http://prometheus-server.observability.svc.cluster.local:9090"
     ALERTMANAGER_URL: "http://prometheus-alertmanager.observability.svc.cluster.local:9093"
   resources:
@@ -128,3 +132,9 @@ sreAgent:
     repository: kalemart/sre-agent
     tag: sha-430bdae
   externalUrl: "http://kalemart.local/sre"
+
+# Nightly Postgres dump to GCS (prod only — needs the GCE metadata server)
+dbBackup:
+  enabled: false
+  schedule: "15 3 * * *"
+  bucket: ""

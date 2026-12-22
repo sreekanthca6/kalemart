@@ -210,3 +210,28 @@ resource "local_file" "ansible_inventory" {
     ssh_user  = var.ssh_user
   })
 }
+
+# ── Database backups ─────────────────────────────────────────────────────────
+# Nightly pg_dump from the kalemart-db-backup CronJob lands here; kept 30 days.
+
+data "google_project" "this" {}
+
+resource "google_storage_bucket" "db_backups" {
+  name                        = "${local.name_prefix}-db-backups-${data.google_project.this.number}"
+  location                    = upper(var.region)
+  uniform_bucket_level_access = true
+  public_access_prevention    = "enforced"
+  labels                      = var.labels
+
+  lifecycle_rule {
+    condition { age = 30 }
+    action { type = "Delete" }
+  }
+}
+
+# The VMs run as the default compute service account; let it write dumps (not read or delete)
+resource "google_storage_bucket_iam_member" "db_backups_writer" {
+  bucket = google_storage_bucket.db_backups.name
+  role   = "roles/storage.objectCreator"
+  member = "serviceAccount:${data.google_project.this.number}-compute@developer.gserviceaccount.com"
+}

@@ -10,6 +10,7 @@ const { migrate } = require('./db/migrate');
 const app = express();
 
 app.use(express.json({
+  limit: '1mb', // supplier lists and price-list imports
   verify: (req, _res, buf) => { req.rawBody = buf.toString(); },
 }));
 app.use(requestLogger);
@@ -32,6 +33,8 @@ app.use('/api/bookkeeping',  require('./routes/bookkeeping'));
 app.use('/api/tax',          require('./routes/tax'));
 app.use('/api/setup',        require('./routes/setup'));
 app.use('/api/ops',          require('./routes/ops'));
+app.use('/api/suppliers',    require('./routes/suppliers'));
+app.use('/api/purchasing',   require('./routes/purchasing'));
 
 app.use(errorHandler);
 

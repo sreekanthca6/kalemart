@@ -22,6 +22,8 @@ backend:
   replicaCount: 2
   env:
     NODE_ENV: production
+    # Sends from the Gmail account in the kalemart-mail secret; records only until it exists
+    MAIL_MODE: smtp
   resources:
     requests:
       cpu: 200m
@@ -73,3 +75,7 @@ secrets:
   # rendered by Helm/Argo CD. Otherwise Argo can overwrite real secret values
   # with empty chart defaults.
   create: false
+
+dbBackup:
+  enabled: true
+  bucket: kalemart-db-backups-1034455127668

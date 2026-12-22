@@ -37,6 +37,19 @@ const icons = {
       <path d="M8 12.5h4M10 10.5v4"/>
     </svg>
   ),
+  suppliers: (
+    <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" className="w-4 h-4">
+      <path d="M1.5 5h10v8h-10zM11.5 8h4l3 3v2h-7"/>
+      <circle cx="5" cy="15" r="1.6"/>
+      <circle cx="15" cy="15" r="1.6"/>
+    </svg>
+  ),
+  purchasing: (
+    <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" className="w-4 h-4">
+      <path d="M2.5 9.5L17.5 3l-4 14-3.5-5.5L2.5 9.5z"/>
+      <path d="M10 11.5l3.5-4"/>
+    </svg>
+  ),
   finance: (
     <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" className="w-4 h-4">
       <path d="M10 2v16M13.5 4.5H8A2.5 2.5 0 005.5 7 2.5 2.5 0 008 9.5h4A2.5 2.5 0 0114.5 12 2.5 2.5 0 0112 14.5H5.5"/>
@@ -85,6 +98,8 @@ const nav = [
   { href: '/products',   label: 'Products',   icon: 'products'   },
   { href: '/orders',     label: 'Orders',     icon: 'orders',    divider: true },
   { href: '/restock',    label: 'Restock',    icon: 'restock'    },
+  { href: '/suppliers',  label: 'Suppliers',  icon: 'suppliers'  },
+  { href: '/purchasing', label: 'Purchasing', icon: 'purchasing' },
   { href: '/finance',     label: 'Financials',  icon: 'finance'                },
   { href: '/bookkeeping', label: 'Bookkeeping', icon: 'bookkeeping'            },
   { href: '/tax',         label: 'Tax Filing',  icon: 'tax',       divider: true },

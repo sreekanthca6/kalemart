@@ -229,6 +229,146 @@ CREATE POLICY tenant_isolation ON tax_periods
 CREATE POLICY tenant_isolation ON app_settings
   USING (tenant_id = current_setting('app.current_tenant_id', true))
   WITH CHECK (tenant_id = current_setting('app.current_tenant_id', true));
+
+-- ── Suppliers & purchasing ────────────────────────────────────────────────────
+
+CREATE TABLE IF NOT EXISTS suppliers (
+  id               TEXT PRIMARY KEY,
+  tenant_id        TEXT NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+  name             TEXT NOT NULL,
+  category         TEXT,
+  stage            TEXT NOT NULL DEFAULT 'onboarding', -- onboarding | active | on_hold | inactive
+  waiting_on       TEXT NOT NULL DEFAULT 'me',         -- me | supplier | none
+  next_step        TEXT,
+  order_method     TEXT NOT NULL DEFAULT 'email',      -- email | portal | phone | none
+  order_email      TEXT,
+  order_cc         TEXT,
+  portal_url       TEXT,
+  phone            TEXT,
+  contacts         JSONB NOT NULL DEFAULT '[]',        -- [{name, role, email, phone}]
+  min_order_amount NUMERIC(10,2),
+  min_order_unit   TEXT,                               -- CAD | cases | units
+  min_order_note   TEXT,
+  lead_days        INTEGER,                            -- business days from order to delivery
+  cutoff_time      TEXT,                               -- HH:MM local, orders after this count as next day
+  delivery_weekdays INTEGER[],                         -- 0=Sun … 6=Sat; empty = any business day
+  order_note       TEXT,
+  payment_terms    TEXT,
+  accepts_card     BOOLEAN,
+  account_number   TEXT,
+  gst_number       TEXT,
+  qst_number       TEXT,
+  via_supplier_id  TEXT REFERENCES suppliers(id) ON DELETE SET NULL, -- bought through a distributor
+  forms            JSONB NOT NULL DEFAULT '{}',        -- {new_account, credit, pad, void_cheque}: todo|sent|done|n/a
+  notes            TEXT,
+  sort_order       INTEGER NOT NULL DEFAULT 999,
+  created_at       TIMESTAMPTZ DEFAULT NOW(),
+  updated_at       TIMESTAMPTZ DEFAULT NOW()
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_suppliers_tenant_name ON suppliers(tenant_id, lower(name));
+
+CREATE TABLE IF NOT EXISTS supplier_log (
+  id          SERIAL PRIMARY KEY,
+  tenant_id   TEXT NOT NULL,
+  supplier_id TEXT NOT NULL REFERENCES suppliers(id) ON DELETE CASCADE,
+  text        TEXT NOT NULL,
+  created_at  TIMESTAMPTZ DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS idx_supplier_log_supplier ON supplier_log(supplier_id, created_at DESC);
+
+-- Supplier–item catalog: who sells each product, in what case pack, at what cost
+CREATE TABLE IF NOT EXISTS product_suppliers (
+  tenant_id    TEXT NOT NULL,
+  product_id   TEXT NOT NULL REFERENCES products(id) ON DELETE CASCADE,
+  supplier_id  TEXT NOT NULL REFERENCES suppliers(id) ON DELETE CASCADE,
+  supplier_sku TEXT,
+  case_pack    INTEGER NOT NULL DEFAULT 1,
+  case_cost    NUMERIC(10,2),
+  is_primary   BOOLEAN NOT NULL DEFAULT true,
+  updated_at   TIMESTAMPTZ DEFAULT NOW(),
+  PRIMARY KEY (product_id, supplier_id)
+);
+CREATE INDEX IF NOT EXISTS idx_product_suppliers_supplier ON product_suppliers(supplier_id);
+
+CREATE TABLE IF NOT EXISTS purchase_orders (
+  id            TEXT PRIMARY KEY,
+  tenant_id     TEXT NOT NULL,
+  po_number     TEXT NOT NULL,
+  supplier_id   TEXT NOT NULL REFERENCES suppliers(id),
+  status        TEXT NOT NULL DEFAULT 'draft', -- draft | sent | to_place | received | closed | cancelled
+  expected_date DATE,
+  sent_at       TIMESTAMPTZ,
+  sent_via      TEXT,                          -- email | portal | phone | log
+  sent_to       TEXT,
+  message_id    TEXT,
+  note          TEXT,
+  received_at   TIMESTAMPTZ,
+  created_at    TIMESTAMPTZ DEFAULT NOW(),
+  UNIQUE (tenant_id, po_number)
+);
+CREATE INDEX IF NOT EXISTS idx_purchase_orders_supplier ON purchase_orders(supplier_id, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS purchase_order_lines (
+  id            SERIAL PRIMARY KEY,
+  tenant_id     TEXT NOT NULL,
+  po_id         TEXT NOT NULL REFERENCES purchase_orders(id) ON DELETE CASCADE,
+  product_id    TEXT REFERENCES products(id) ON DELETE SET NULL,
+  supplier_sku  TEXT,
+  description   TEXT NOT NULL,
+  qty           INTEGER NOT NULL,              -- in cases
+  case_pack     INTEGER NOT NULL DEFAULT 1,
+  unit_cost     NUMERIC(10,2) NOT NULL DEFAULT 0, -- per case
+  received_qty  INTEGER,
+  damaged_qty   INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS idx_po_lines_po ON purchase_order_lines(po_id);
+
+CREATE TABLE IF NOT EXISTS supplier_invoices (
+  id           TEXT PRIMARY KEY,
+  tenant_id    TEXT NOT NULL,
+  supplier_id  TEXT NOT NULL REFERENCES suppliers(id),
+  po_id        TEXT REFERENCES purchase_orders(id) ON DELETE SET NULL,
+  invoice_no   TEXT NOT NULL,
+  invoice_date DATE NOT NULL,
+  subtotal     NUMERIC(10,2) NOT NULL,
+  gst          NUMERIC(10,2) NOT NULL DEFAULT 0,
+  qst          NUMERIC(10,2) NOT NULL DEFAULT 0,
+  due_date     DATE,
+  status       TEXT NOT NULL DEFAULT 'to_check', -- to_check | matched | disputed | paid
+  note         TEXT,
+  created_at   TIMESTAMPTZ DEFAULT NOW(),
+  UNIQUE (tenant_id, supplier_id, invoice_no)
+);
+
+CREATE TABLE IF NOT EXISTS supplier_claims (
+  id          TEXT PRIMARY KEY,
+  tenant_id   TEXT NOT NULL,
+  supplier_id TEXT NOT NULL REFERENCES suppliers(id),
+  po_id       TEXT REFERENCES purchase_orders(id) ON DELETE SET NULL,
+  type        TEXT NOT NULL,
+  amount      NUMERIC(10,2),
+  status      TEXT NOT NULL DEFAULT 'open', -- open | sent | credited | closed
+  description TEXT,
+  created_at  TIMESTAMPTZ DEFAULT NOW()
+);
+
+GRANT SELECT, INSERT, UPDATE, DELETE ON suppliers, supplier_log, product_suppliers, purchase_orders,
+  purchase_order_lines, supplier_invoices, supplier_claims TO kalemart_app;
+GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO kalemart_app;
+
+DO $$
+DECLARE t TEXT;
+BEGIN
+  FOREACH t IN ARRAY ARRAY['suppliers','supplier_log','product_suppliers','purchase_orders',
+                           'purchase_order_lines','supplier_invoices','supplier_claims'] LOOP
+    EXECUTE format('ALTER TABLE %I ENABLE ROW LEVEL SECURITY', t);
+    EXECUTE format('ALTER TABLE %I FORCE ROW LEVEL SECURITY', t);
+    EXECUTE format('DROP POLICY IF EXISTS tenant_isolation ON %I', t);
+    EXECUTE format($p$CREATE POLICY tenant_isolation ON %I
+      USING (tenant_id = current_setting('app.current_tenant_id', true))
+      WITH CHECK (tenant_id = current_setting('app.current_tenant_id', true))$p$, t);
+  END LOOP;
+END $$;
 `;
 
 async function migrate() {

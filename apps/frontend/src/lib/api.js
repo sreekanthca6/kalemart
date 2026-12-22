@@ -129,6 +129,14 @@ export function authFetch(url, options = {}) {
   });
 }
 
+// authFetch + JSON body + throws the server's error message on failure
+export async function apiJson(url, { method = 'GET', body } = {}) {
+  const r = await authFetch(url, { method, ...(body !== undefined ? { body: JSON.stringify(body) } : {}) });
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(data.error || `Request failed (${r.status})`);
+  return data;
+}
+
 export const fetcher = (url) => {
   const token = getToken();
   return fetch(url, {

@@ -27,3 +27,8 @@ output "ssh_agent" {
   description = "SSH command for k3s agent"
   value       = "ssh ${var.ssh_user}@${google_compute_address.agent.address}"
 }
+
+output "db_backup_bucket" {
+  description = "GCS bucket holding nightly Postgres dumps"
+  value       = google_storage_bucket.db_backups.name
+}

@@ -90,6 +90,18 @@
   become: yes
   changed_when: false
 
+- name: Create kalemart-mail secret (Gmail account that sends supplier orders)
+  shell: |
+    k3s kubectl create secret generic kalemart-mail \
+      --namespace=kalemart \
+      --from-literal=SMTP_USER='{{ smtp_user }}' \
+      --from-literal=SMTP_PASS='{{ smtp_pass }}' \
+      --dry-run=client -o yaml | k3s kubectl apply -f -
+  become: yes
+  changed_when: false
+  no_log: true
+  when: smtp_user | length > 0 and smtp_pass | length > 0
+
 - name: Create Cloudflare tunnel credentials secret (cloudflared namespace)
   shell: |
     k3s kubectl create secret generic tunnel-credentials \

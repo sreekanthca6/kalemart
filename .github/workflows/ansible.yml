@@ -98,6 +98,8 @@ jobs:
           SLACK_WEBHOOK_URL:             ${{ secrets.SLACK_WEBHOOK_URL }}
           CLOUDFLARE_TUNNEL_CREDENTIALS: ${{ secrets.CLOUDFLARE_TUNNEL_CREDENTIALS }}
           GRAFANA_ADMIN_PASSWORD:        ${{ secrets.GRAFANA_ADMIN_PASSWORD }}
+          SMTP_USER:                     ${{ secrets.GMAIL_ADDRESS }}
+          SMTP_PASS:                     ${{ secrets.GMAIL_APP_PASSWORD }}
 
       - name: Upload kubeconfig
         uses: actions/upload-artifact@v4

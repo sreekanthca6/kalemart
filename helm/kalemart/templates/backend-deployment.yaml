@@ -57,6 +57,19 @@ spec:
                 secretKeyRef:
                   name: kalemart-secrets
                   key: JWT_SECRET
+            # Supplier order emails. Optional: without this secret the app records orders but sends nothing.
+            - name: SMTP_USER
+              valueFrom:
+                secretKeyRef:
+                  name: kalemart-mail
+                  key: SMTP_USER
+                  optional: true
+            - name: SMTP_PASS
+              valueFrom:
+                secretKeyRef:
+                  name: kalemart-mail
+                  key: SMTP_PASS
+                  optional: true
           resources:
             {{- toYaml .Values.backend.resources | nindent 12 }}
           lifecycle:
