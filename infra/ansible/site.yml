@@ -39,8 +39,7 @@
     slack_webhook_url:             "{{ lookup('env', 'SLACK_WEBHOOK_URL') }}"
     cloudflare_tunnel_credentials: "{{ lookup('env', 'CLOUDFLARE_TUNNEL_CREDENTIALS') }}"
     grafana_admin_password:        "{{ lookup('env', 'GRAFANA_ADMIN_PASSWORD') | default('kalemart123') }}"
-    smtp_user:                     "{{ lookup('env', 'SMTP_USER') }}"
-    smtp_pass:                     "{{ lookup('env', 'SMTP_PASS') }}"
-    mail_account_email:            "{{ lookup('env', 'MAIL_ACCOUNT_EMAIL') }}"
+    google_oauth_client_id:        "{{ lookup('env', 'GOOGLE_OAUTH_CLIENT_ID') }}"
+    google_oauth_client_secret:    "{{ lookup('env', 'GOOGLE_OAUTH_CLIENT_SECRET') }}"
   roles:
     - bootstrap

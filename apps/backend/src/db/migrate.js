@@ -399,8 +399,19 @@ CREATE TABLE IF NOT EXISTS approval_requests (
   created_at TIMESTAMPTZ DEFAULT NOW()
 );
 
+-- The store's Gmail, connected with "Sign in with Google" (refresh token encrypted at rest)
+CREATE TABLE IF NOT EXISTS mail_accounts (
+  tenant_id         TEXT PRIMARY KEY REFERENCES tenants(id) ON DELETE CASCADE,
+  email             TEXT NOT NULL,
+  refresh_token_enc TEXT NOT NULL,
+  status            TEXT NOT NULL DEFAULT 'connected', -- connected | reconnect
+  last_error        TEXT,
+  connected_at      TIMESTAMPTZ DEFAULT NOW()
+);
+ALTER TABLE purchase_orders ADD COLUMN IF NOT EXISTS mail_thread_id TEXT; -- Gmail thread of the order email
+
 GRANT SELECT, INSERT, UPDATE, DELETE ON suppliers, supplier_log, product_suppliers, purchase_orders,
-  purchase_order_lines, supplier_invoices, supplier_claims, mail_messages, approval_requests TO kalemart_app;
+  purchase_order_lines, supplier_invoices, supplier_claims, mail_messages, approval_requests, mail_accounts TO kalemart_app;
 GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO kalemart_app;
 
 DO $$
@@ -408,7 +419,7 @@ DECLARE t TEXT;
 BEGIN
   FOREACH t IN ARRAY ARRAY['suppliers','supplier_log','product_suppliers','purchase_orders',
                            'purchase_order_lines','supplier_invoices','supplier_claims',
-                           'mail_messages','approval_requests'] LOOP
+                           'mail_messages','approval_requests','mail_accounts'] LOOP
     EXECUTE format('ALTER TABLE %I ENABLE ROW LEVEL SECURITY', t);
     EXECUTE format('ALTER TABLE %I FORCE ROW LEVEL SECURITY', t);
     EXECUTE format('DROP POLICY IF EXISTS tenant_isolation ON %I', t);

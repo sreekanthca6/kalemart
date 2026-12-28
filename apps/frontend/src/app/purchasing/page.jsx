@@ -71,7 +71,7 @@ export default function PurchasingPage() {
 
 function MailBanner({ mail }) {
   if (!mail) return null;
-  if (mail.mode === 'smtp') {
+  if (mail.mode === 'gmail') {
     return <Notice tone="ok">Order emails go out from <b>{mail.from}</b>{mail.redirectTo && <> (test mode: all mail redirected to {mail.redirectTo})</>}.</Notice>;
   }
   return (
@@ -273,7 +273,7 @@ function PlanTab({ refresh, onSent, onOpenOrder }) {
               <div key={o.supplierId} style={{ display: 'flex', gap: 10, padding: '8px 0', borderBottom: '1px solid var(--border)', fontSize: 13 }}>
                 <span style={{ flex: 1 }}>{o.supplierName}</span>
                 <span style={{ color: 'var(--text-3)' }}>
-                  {o.orderMethod === 'email' ? (plan.mail?.mode === 'smtp' ? `email + PDF → ${o.orderEmail}` : 'record only') : `place on ${METHOD_LABEL[o.orderMethod].toLowerCase()}`}
+                  {o.orderMethod === 'email' ? (plan.mail?.mode === 'gmail' ? `email + PDF → ${o.orderEmail}` : 'record only') : `place on ${METHOD_LABEL[o.orderMethod].toLowerCase()}`}
                 </span>
                 <span style={{ fontFamily: 'var(--font-mono)' }}>{totalFor(o) == null ? '—' : CAD(totalFor(o))}</span>
               </div>
@@ -730,9 +730,9 @@ function InboxTab({ onOpenOrder }) {
         <p style={{ fontSize: 12, color: 'var(--text-2)', flex: 1, minWidth: 240 }}>
           Every few minutes the app reads new emails from your suppliers (only theirs, read-only) and files replies and invoices against your orders.
         </p>
-        <Button disabled={busy || mail?.mode !== 'smtp'} onClick={checkNow}>{busy ? 'Checking…' : 'Check now'}</Button>
+        <Button disabled={busy || mail?.mode !== 'gmail'} onClick={checkNow}>{busy ? 'Checking…' : 'Check now'}</Button>
       </div>
-      {mail && mail.mode !== 'smtp' && <Notice tone="warn">{mail.reason}. Supplier replies and invoices will be read once Gmail is connected.</Notice>}
+      {mail && mail.mode !== 'gmail' && <Notice tone="warn">{mail.reason}. Supplier replies and invoices will be read once Gmail is connected.</Notice>}
       <div className="card" style={{ padding: 0, overflowX: 'auto' }}>
         <table style={{ width: '100%', borderCollapse: 'collapse' }}>
           <thead><tr>{['Received', 'Supplier', 'Type', 'What the app did', 'Order'].map(h => <th key={h} style={th}>{h}</th>)}</tr></thead>
@@ -771,7 +771,6 @@ const SETTING_FIELDS = [
   { key: 'purchasing_auto_draft', label: 'Prepare orders every morning', select: [{ value: '', label: 'Off' }, { value: 'on', label: 'On — on each supplier’s order days' }] },
   { key: 'purchasing_draft_time', label: 'Prepare them at', type: 'time' },
   { key: 'purchasing_notify_email', label: 'Send “orders ready” and alerts to', type: 'email', placeholder: 'defaults to the store Gmail' },
-  { key: 'purchasing_reply_to', label: 'Supplier replies go to (optional)', type: 'email', placeholder: 'defaults to the store Gmail' },
 ];
 
 function SettingsTab() {
@@ -792,8 +791,9 @@ function SettingsTab() {
   const set = (k, v) => setValues(x => ({ ...x, [k]: v }));
 
   return (
-    <div className="card" style={{ padding: 20, maxWidth: 760 }}>
-      <MailBanner mail={mail} />
+    <div style={{ display: 'grid', gap: 16, maxWidth: 760 }}>
+    <GmailCard mail={mail} onChange={setMail} />
+    <div className="card" style={{ padding: 20 }}>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 12, marginTop: 8 }}>
         {SETTING_FIELDS.map((f, i) => f.section
           ? <div key={i} style={{ gridColumn: '1 / -1' }}><SectionTitle>{f.section}</SectionTitle></div>
@@ -809,6 +809,63 @@ function SettingsTab() {
         <Button primary onClick={save}>Save settings</Button>
         {msg && <span style={{ fontSize: 12, color: msg.tone === 'error' ? 'var(--red)' : 'var(--brand)' }}>{msg.text}</span>}
       </div>
+    </div>
+    </div>
+  );
+}
+
+// Store mailbox: orders are sent from it and supplier replies/invoices read from it
+function GmailCard({ mail, onChange }) {
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState(null);
+
+  // Coming back from Google's sign-in page
+  useEffect(() => {
+    const q = new URLSearchParams(window.location.search);
+    if (q.get('gmail') === 'connected') setMsg({ tone: 'ok', text: `Connected ${q.get('email') || ''}. Orders will now be emailed from this address.` });
+    if (q.get('gmail') === 'error') setMsg({ tone: 'error', text: `Could not connect Gmail: ${q.get('message') || 'unknown error'}` });
+    if (q.get('gmail')) window.history.replaceState(null, '', '/purchasing?tab=settings');
+  }, []);
+
+  const connect = async () => {
+    setBusy(true);
+    try { window.location.href = (await apiJson('/api/purchasing/gmail/connect')).url; }
+    catch (e) { setMsg({ tone: 'error', text: e.message }); setBusy(false); }
+  };
+  const disconnect = async () => {
+    setBusy(true);
+    try { onChange(await apiJson('/api/purchasing/gmail/disconnect', { method: 'POST', body: {} })); setMsg({ tone: 'info', text: 'Gmail disconnected. Orders are recorded but not emailed.' }); }
+    catch (e) { setMsg({ tone: 'error', text: e.message }); }
+    setBusy(false);
+  };
+
+  const c = mail?.connected;
+  return (
+    <div className="card" style={{ padding: 20 }}>
+      <SectionTitle>Store Gmail</SectionTitle>
+      <div style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}>
+        <div style={{ flex: 1, minWidth: 240 }}>
+          {c ? (
+            <>
+              <p style={{ fontWeight: 600 }}>{c.email}</p>
+              <p style={{ fontSize: 12, color: c.status === 'connected' ? 'var(--brand)' : 'var(--red)', marginTop: 2 }}>
+                {c.status === 'connected' ? 'Connected — orders are sent from here, supplier replies and invoices are read from here'
+                  : 'Access expired — reconnect to keep sending orders'}
+              </p>
+            </>
+          ) : (
+            <p style={{ fontSize: 13, color: 'var(--text-2)' }}>
+              Connect the store&apos;s Gmail so orders go out from it and supplier replies and invoices are read automatically.
+              The app can send and read email only — it never deletes or changes anything.
+            </p>
+          )}
+        </div>
+        {mail?.canConnect && (!c || c.status !== 'connected') && <Button primary disabled={busy} onClick={connect}>{c ? 'Reconnect Gmail' : 'Connect Gmail'}</Button>}
+        {c && <Button disabled={busy} onClick={disconnect}>Disconnect</Button>}
+      </div>
+      {mail && !mail.canConnect && !c && <div style={{ marginTop: 10 }}><Notice tone="warn">{mail.reason}</Notice></div>}
+      {mail?.connected?.status === 'connected' && mail.mode !== 'gmail' && <div style={{ marginTop: 10 }}><Notice tone="warn">{mail.reason}</Notice></div>}
+      {msg && <div style={{ marginTop: 10 }}><Notice tone={msg.tone}>{msg.text}</Notice></div>}
     </div>
   );
 }

@@ -7,6 +7,7 @@ const {
   PROFILE_KEYS, companyProfile, createPO, dispatch, orderPdf, newId, badRequest, money,
 } = require('../services/purchasing/orders');
 const automation = require('../services/purchasing/automation');
+const gmail = require('../services/gmail');
 
 // ── Restock plan and stock status ────────────────────────────────────────────
 
@@ -377,7 +378,7 @@ router.post('/claims/:id/email', async (req, res, next) => {
       subject: `Réclamation / Claim${claim.poNumber ? ` ${claim.poNumber}` : ''} — ${company.storeName}`,
     });
     await queryAsTenant("UPDATE supplier_claims SET status = 'sent' WHERE id = $1 AND status = 'open'", [claim.id]);
-    res.json({ ok: true, sentVia: sent.mode === 'smtp' ? 'email' : 'log', to: sent.to });
+    res.json({ ok: true, sentVia: sent.mode === 'gmail' ? 'email' : 'log', to: sent.to });
   } catch (e) { next(e); }
 });
 
@@ -385,6 +386,19 @@ router.post('/claims/:id/email', async (req, res, next) => {
 
 router.get('/mail-status', async (req, res, next) => {
   try { res.json(await mailer.status()); } catch (e) { next(e); }
+});
+
+// "Connect Gmail": returns the Google sign-in link for this store
+router.get('/gmail/connect', async (req, res, next) => {
+  try {
+    const st = await mailer.status();
+    if (!st.canConnect) throw badRequest(st.reason && /demo/.test(st.reason) ? st.reason : 'Gmail connection is not set up on this server');
+    res.json({ url: gmail.authUrl(currentTenantId()) });
+  } catch (e) { next(e); }
+});
+
+router.post('/gmail/disconnect', async (req, res, next) => {
+  try { await gmail.disconnect(); res.json(await mailer.status()); } catch (e) { next(e); }
 });
 
 router.get('/settings', async (req, res, next) => {

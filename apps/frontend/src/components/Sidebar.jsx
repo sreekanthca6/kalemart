@@ -111,8 +111,8 @@ const nav = [
 
 export default function Sidebar() {
   const pathname = usePathname();
-  // The emailed "Approve all" page is opened on a phone without logging in
-  if (pathname === '/approve') return null;
+  // Pages opened without logging in: the emailed "Approve all" link and the privacy notice
+  if (pathname === '/approve' || pathname === '/privacy') return null;
 
   return (
     <aside style={{

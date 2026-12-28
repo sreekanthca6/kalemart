@@ -22,8 +22,8 @@ backend:
   replicaCount: 2
   env:
     NODE_ENV: production
-    # Sends from the Gmail account in the kalemart-mail secret; records only until it exists
-    MAIL_MODE: smtp
+    # Sends from the Gmail each store connects under Purchasing → Settings
+    MAIL_MODE: live
     # Base for the emailed "Approve all" links
     APP_URL: https://kalemart.sreekanthp.com
   resources:

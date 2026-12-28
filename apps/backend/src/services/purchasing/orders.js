@@ -122,10 +122,11 @@ async function dispatch(poId) {
       to: supplier.order_email, cc: supplier.order_cc, subject, text: body, replyTo: company.replyTo,
       attachments: [{ filename: `${po.po_number}.pdf`, content: pdf, contentType: 'application/pdf' }],
     });
+    // Only really-emailed orders wait for (and get followed up on) a supplier reply
     ({ rows: [updated] } = await queryAsTenant(`
       UPDATE purchase_orders SET status = 'sent', sent_at = NOW(), sent_via = $2, sent_to = $3, message_id = $4,
-             confirmation = CASE WHEN $2 = 'email' THEN 'pending' END
-      WHERE id = $1 RETURNING *`, [poId, sent.mode === 'smtp' ? 'email' : 'log', sent.to, sent.messageId]));
+             mail_thread_id = $5, confirmation = CASE WHEN $2 = 'email' THEN 'pending' END
+      WHERE id = $1 RETURNING *`, [poId, sent.mode === 'gmail' ? 'email' : 'log', sent.to, sent.messageId, sent.threadId]));
   } else {
     ({ rows: [updated] } = await queryAsTenant(
       "UPDATE purchase_orders SET status = 'to_place', sent_via = $2 WHERE id = $1 RETURNING *", [poId, supplier.order_method]));
@@ -150,6 +151,7 @@ async function sendFollowUp(poId) {
     to: supplier.order_email, cc: supplier.order_cc, replyTo: company.replyTo, text,
     subject: `Re: ${orderSubject(po, company)}`,
     inReplyTo: po.message_id || undefined, references: po.message_id || undefined,
+    threadId: po.mail_thread_id || undefined,
   });
   await queryAsTenant('UPDATE purchase_orders SET followup_sent_at = NOW() WHERE id = $1', [poId]);
   return sent;

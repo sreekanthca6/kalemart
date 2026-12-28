@@ -1,87 +1,58 @@
-const pool = require('../db/pool');
+const MailComposer = require('nodemailer/lib/mail-composer');
 const { currentTenantId } = require('../db/tenantQuery');
+const gmail = require('./gmail');
 const { logEvent } = require('../observability/log');
 
-// MAIL_MODE=log  (default) — record the email, never send it. Safe for dev/demo.
-// MAIL_MODE=smtp           — send through SMTP_HOST/SMTP_USER/SMTP_PASS (a Gmail app password).
-// MAIL_ACCOUNT_EMAIL       — only the store account that logs in with this email may use the
-//                            mailbox; every other tenant (e.g. the public demo) stays in log mode.
+// MAIL_MODE=log  (default) — record emails, never send them. Safe for dev.
+// MAIL_MODE=live           — send from the store Gmail connected under Purchasing → Settings.
+// MAIL_BLOCKED_TENANTS     — stores that may never connect a mailbox (the public demo login).
 // MAIL_REDIRECT_TO         — send every email to this address instead (testing).
-const MODE          = process.env.MAIL_MODE || 'log';
-const REDIRECT_TO   = process.env.MAIL_REDIRECT_TO || '';
-const ACCOUNT_EMAIL = (process.env.MAIL_ACCOUNT_EMAIL || '').toLowerCase();
+const MODE        = process.env.MAIL_MODE === 'live' || process.env.MAIL_MODE === 'smtp' ? 'live' : 'log';
+const REDIRECT_TO = process.env.MAIL_REDIRECT_TO || '';
+const BLOCKED     = new Set((process.env.MAIL_BLOCKED_TENANTS ?? 'tenant_default').split(',').map(s => s.trim()).filter(Boolean));
 
-let transport = null;
-function getTransport() {
-  if (!transport) {
-    const nodemailer = require('nodemailer');
-    const port = parseInt(process.env.SMTP_PORT || '465', 10);
-    transport = nodemailer.createTransport({
-      host: process.env.SMTP_HOST || 'smtp.gmail.com',
-      port,
-      secure: port === 465,
-      auth: { user: process.env.SMTP_USER, pass: process.env.SMTP_PASS },
-    });
-  }
-  return transport;
-}
+const blocked = () => BLOCKED.has(currentTenantId());
 
-const credentialsSet = () => MODE === 'smtp' && !!process.env.SMTP_USER && !!process.env.SMTP_PASS && !!ACCOUNT_EMAIL;
-
-let ownerTenant; // resolved once: the tenant whose user is MAIL_ACCOUNT_EMAIL
-async function mailboxTenant() {
-  if (!credentialsSet()) return null;
-  if (ownerTenant === undefined) {
-    const { rows } = await pool.query('SELECT tenant_id FROM users WHERE email = $1', [ACCOUNT_EMAIL]);
-    if (!rows.length) return null; // account not created yet — try again next time
-    ownerTenant = rows[0].tenant_id;
-  }
-  return ownerTenant;
-}
-
-// Mail status for the current tenant
+// Mail status for the current store
 async function status() {
-  const tenant = await mailboxTenant();
-  const live = !!tenant && tenant === currentTenantId();
+  const account = blocked() ? null : await gmail.account();
+  const live = MODE === 'live' && account?.status === 'connected';
+  let reason = null;
+  if (!live) {
+    reason = blocked() ? 'The demo account can’t send email'
+      : !account ? 'Gmail is not connected'
+      : account.status === 'reconnect' ? 'Gmail access expired — reconnect it in Purchasing → Settings'
+      : 'Email sending is turned off on this server (test mode)';
+  }
   return {
-    mode: live ? 'smtp' : 'log',
-    from: live ? process.env.SMTP_USER : null,
+    mode: live ? 'gmail' : 'log',
+    from: account?.email || null,
+    connected: account ? { email: account.email, status: account.status, since: account.connected_at } : null,
+    canConnect: gmail.configured() && !blocked(),
     redirectTo: live && REDIRECT_TO ? REDIRECT_TO : null,
-    reason: live ? null : credentialsSet() ? 'This account is not the one connected to the store mailbox' : 'Gmail is not connected',
+    reason,
   };
 }
 
-// attachments: [{ filename, content: Buffer, contentType }]
-async function send({ to, cc, subject, text, replyTo, attachments, inReplyTo, references }) {
+// attachments: [{ filename, content: Buffer, contentType }]; threadId keeps a reply in the same conversation
+async function send({ to, cc, subject, text, replyTo, attachments, inReplyTo, references, threadId }) {
   if (!to) throw Object.assign(new Error('No email address for this supplier'), { status: 400 });
-  const live = (await status()).mode === 'smtp';
+  const st = await status();
   const realTo = REDIRECT_TO || to;
   const realCc = REDIRECT_TO ? undefined : (cc || undefined);
 
-  if (!live) {
+  if (st.mode !== 'gmail') {
     logEvent('mail_logged', { to: realTo, cc: realCc, subject, attachments: (attachments || []).length });
-    return { mode: 'log', messageId: null, to: realTo };
+    return { mode: 'log', messageId: null, threadId: null, to: realTo };
   }
 
-  const info = await getTransport().sendMail({
-    from: process.env.SMTP_USER,
-    to: realTo, cc: realCc, subject, text,
-    replyTo: replyTo || undefined,
-    attachments, inReplyTo, references,
-  });
-  logEvent('mail_sent', { to: realTo, cc: realCc, subject, messageId: info.messageId });
-  return { mode: 'smtp', messageId: info.messageId, to: realTo };
+  const raw = await new MailComposer({
+    from: st.from, to: realTo, cc: realCc, subject, text,
+    replyTo: replyTo || undefined, attachments, inReplyTo, references,
+  }).compile().build();
+  const sent = await gmail.send(raw, threadId);
+  logEvent('mail_sent', { to: realTo, cc: realCc, subject, gmailId: sent.id });
+  return { mode: 'gmail', messageId: sent.messageId, threadId: sent.threadId, to: realTo };
 }
 
-// IMAP login for reading supplier replies (same Gmail app password)
-function imapConfig() {
-  return {
-    host: process.env.IMAP_HOST || 'imap.gmail.com',
-    port: 993,
-    secure: true,
-    auth: { user: process.env.SMTP_USER, pass: process.env.SMTP_PASS },
-    logger: false,
-  };
-}
-
-module.exports = { send, status, mailboxTenant, imapConfig };
+module.exports = { send, status, MODE };

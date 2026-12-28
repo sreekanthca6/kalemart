@@ -57,25 +57,18 @@ spec:
                 secretKeyRef:
                   name: kalemart-secrets
                   key: JWT_SECRET
-            # Supplier order emails. Optional: without this secret the app records orders but sends nothing.
-            - name: SMTP_USER
+            # "Connect Gmail" (Google OAuth client). Optional: without it the app records orders but sends nothing.
+            - name: GOOGLE_OAUTH_CLIENT_ID
               valueFrom:
                 secretKeyRef:
                   name: kalemart-mail
-                  key: SMTP_USER
+                  key: GOOGLE_OAUTH_CLIENT_ID
                   optional: true
-            - name: SMTP_PASS
+            - name: GOOGLE_OAUTH_CLIENT_SECRET
               valueFrom:
                 secretKeyRef:
                   name: kalemart-mail
-                  key: SMTP_PASS
-                  optional: true
-            # Only the store account that logs in with this email may use the mailbox
-            - name: MAIL_ACCOUNT_EMAIL
-              valueFrom:
-                secretKeyRef:
-                  name: kalemart-mail
-                  key: MAIL_ACCOUNT_EMAIL
+                  key: GOOGLE_OAUTH_CLIENT_SECRET
                   optional: true
           resources:
             {{- toYaml .Values.backend.resources | nindent 12 }}

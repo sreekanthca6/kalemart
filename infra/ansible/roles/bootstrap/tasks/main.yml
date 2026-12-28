@@ -90,18 +90,17 @@
   become: yes
   changed_when: false
 
-- name: Create kalemart-mail secret (Gmail account that sends supplier orders)
+- name: Create kalemart-mail secret (Google OAuth client for "Connect Gmail")
   shell: |
     k3s kubectl create secret generic kalemart-mail \
       --namespace=kalemart \
-      --from-literal=SMTP_USER='{{ smtp_user }}' \
-      --from-literal=SMTP_PASS='{{ smtp_pass }}' \
-      --from-literal=MAIL_ACCOUNT_EMAIL='{{ mail_account_email }}' \
+      --from-literal=GOOGLE_OAUTH_CLIENT_ID='{{ google_oauth_client_id }}' \
+      --from-literal=GOOGLE_OAUTH_CLIENT_SECRET='{{ google_oauth_client_secret }}' \
       --dry-run=client -o yaml | k3s kubectl apply -f -
   become: yes
   changed_when: false
   no_log: true
-  when: smtp_user | length > 0 and smtp_pass | length > 0
+  when: google_oauth_client_id | length > 0 and google_oauth_client_secret | length > 0
 
 - name: Create Cloudflare tunnel credentials secret (cloudflared namespace)
   shell: |

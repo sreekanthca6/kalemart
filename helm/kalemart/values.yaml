@@ -45,10 +45,8 @@ backend:
     PGDATABASE: "kalemart"
     PGUSER: "kalemart"
     GRAFANA_URL: "https://grafana.sreekanthp.com"
-    # log = record supplier emails without sending; smtp = send (needs the kalemart-mail secret)
+    # log = record supplier emails without sending; live = send from the store's connected Gmail
     MAIL_MODE: "log"
-    SMTP_HOST: "smtp.gmail.com"
-    SMTP_PORT: "465"
     PROMETHEUS_URL: "http://prometheus-server.observability.svc.cluster.local:9090"
     ALERTMANAGER_URL: "http://prometheus-alertmanager.observability.svc.cluster.local:9093"
   resources:

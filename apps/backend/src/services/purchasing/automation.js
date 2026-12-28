@@ -140,7 +140,8 @@ async function draftToday({ force } = {}) {
     if (suggestion.pastCutoff) { skipped.push({ name: supplier.name, reason: `cut-off ${supplier.cutoff_time} already passed` }); continue; }
     if (!suggestion.minimum.ok) { skipped.push({ name: supplier.name, reason: suggestion.minimum.message }); continue; }
 
-    const expiresAt = storeTime(today, supplier.cutoff_time || '20:00');
+    // Good until the supplier's cut-off (end of day if none), and never less than 2 hours to approve
+    const expiresAt = new Date(Math.max(storeTime(today, supplier.cutoff_time || '23:59').getTime(), now.getTime() + 2 * 3600 * 1000));
     const po = await transactAsTenant(client => createPO(client, supplier, suggestion.lines.map(l => ({
       productId: l.productId, description: l.name, supplierSku: l.supplierSku, qty: l.qty, casePack: l.casePack, unitCost: l.unitCost,
     })), { autoDrafted: true, expiresAt }));
@@ -163,7 +164,7 @@ async function draftToday({ force } = {}) {
 }
 
 async function sendSummary(company, { drafted, autoSent, skipped, approvalUrl, today }) {
-  const to = company.notifyEmail || process.env.SMTP_USER;
+  const to = company.notifyEmail || (await mailer.status()).from;
   if (!to) return;
   const total = drafted.reduce((s, d) => s + (d.total || 0), 0);
   const lines = [
@@ -215,7 +216,7 @@ async function followUps() {
 async function sendAlerts(alerts) {
   if (!alerts.length) return;
   const company = await companyProfile();
-  const to = company.notifyEmail || process.env.SMTP_USER;
+  const to = company.notifyEmail || (await mailer.status()).from;
   if (!to) return;
   await mailer.send({
     to, subject: `${company.storeName}: ${alerts.length} supplier order${alerts.length === 1 ? ' needs' : 's need'} you`,
@@ -229,7 +230,7 @@ async function runForTenant(tenantId, { forceDraft = false } = {}) {
   return runWithTenant(tenantId, async () => {
     const out = { expired: await expireDrafts() };
     out.drafts = await draftToday({ force: forceDraft });
-    const live = (await mailer.status()).mode === 'smtp';
+    const live = (await mailer.status()).mode === 'gmail';
     if (live) {
       const mail = await mailbox.sync();
       out.mailbox = mail.counts;
@@ -249,13 +250,12 @@ async function tick() {
   try {
     ({ rows: [{ locked }] } = await client.query('SELECT pg_try_advisory_lock($1) AS locked', [LOCK_KEY]));
     if (!locked) return;
-    const mailTenant = await mailer.mailboxTenant();
     const { rows } = await client.query(`
       SELECT DISTINCT tenant_id FROM (
         SELECT tenant_id FROM app_settings WHERE key = 'purchasing_auto_draft' AND value = 'on'
         UNION SELECT tenant_id FROM purchase_orders WHERE status = 'draft' AND auto_drafted
-        UNION SELECT $1::text WHERE $1::text IS NOT NULL
-      ) t`, [mailTenant]);
+        UNION SELECT tenant_id FROM mail_accounts WHERE status = 'connected'
+      ) t`);
     for (const { tenant_id: tenantId } of rows) {
       try {
         await runForTenant(tenantId);

@@ -98,9 +98,8 @@ jobs:
           SLACK_WEBHOOK_URL:             ${{ secrets.SLACK_WEBHOOK_URL }}
           CLOUDFLARE_TUNNEL_CREDENTIALS: ${{ secrets.CLOUDFLARE_TUNNEL_CREDENTIALS }}
           GRAFANA_ADMIN_PASSWORD:        ${{ secrets.GRAFANA_ADMIN_PASSWORD }}
-          SMTP_USER:                     ${{ secrets.GMAIL_ADDRESS }}
-          SMTP_PASS:                     ${{ secrets.GMAIL_APP_PASSWORD }}
-          MAIL_ACCOUNT_EMAIL:            ${{ vars.MAIL_ACCOUNT_EMAIL }}
+          GOOGLE_OAUTH_CLIENT_ID:        ${{ secrets.GOOGLE_OAUTH_CLIENT_ID }}
+          GOOGLE_OAUTH_CLIENT_SECRET:    ${{ secrets.GOOGLE_OAUTH_CLIENT_SECRET }}
 
       - name: Upload kubeconfig
         uses: actions/upload-artifact@v4

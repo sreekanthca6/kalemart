@@ -1,7 +1,7 @@
-// Reads the store's Gmail inbox (read-only, IMAP) for supplier replies and invoices.
+// Reads the store's Gmail inbox (read-only, Gmail API) for supplier replies and invoices.
 // Only mail from known supplier addresses is looked at; everything else is skipped.
 const { queryAsTenant } = require('../../db/tenantQuery');
-const mailer = require('../mailer');
+const gmail = require('../gmail');
 const ai = require('./ai');
 const { newId, money } = require('./orders');
 const { localDate } = require('./schedule');
@@ -47,6 +47,11 @@ function stripQuoted(text) {
 }
 
 async function findOrder(supplierId, mail) {
+  // Same Gmail conversation as the order email
+  if (mail.threadId) {
+    const { rows } = await queryAsTenant('SELECT * FROM purchase_orders WHERE supplier_id = $1 AND mail_thread_id = $2 LIMIT 1', [supplierId, mail.threadId]);
+    if (rows.length) return rows[0];
+  }
   const refs = [mail.inReplyTo, ...(Array.isArray(mail.references) ? mail.references : [mail.references])].filter(Boolean);
   if (refs.length) {
     const { rows } = await queryAsTenant('SELECT * FROM purchase_orders WHERE supplier_id = $1 AND message_id = ANY($2) LIMIT 1', [supplierId, refs]);
@@ -196,40 +201,27 @@ async function processMessage(mail, lookup, alerts) {
   }
 }
 
-// Pull new INBOX messages over IMAP (read-only: nothing is marked read or moved)
-async function* imapMessages(since, isKnown) {
-  const { ImapFlow } = require('imapflow');
+// Pull new inbox messages through the Gmail API (read-only scope: nothing is changed)
+const addressOf = from => (String(from || '').match(/<([^>]+)>/)?.[1] || String(from || '')).trim().toLowerCase();
+
+async function* gmailMessages(since, isKnown) {
   const { simpleParser } = require('mailparser');
-  const client = new ImapFlow(mailer.imapConfig());
-  await client.connect();
-  try {
-    const lock = await client.getMailboxLock('INBOX', { readOnly: true });
-    try {
-      const uids = (await client.search({ since }, { uid: true })) || [];
-      const recent = uids.slice(-MAX_PER_SYNC);
-      if (!recent.length) return;
-      const envelopes = [];
-      for await (const m of client.fetch(recent, { uid: true, envelope: true }, { uid: true })) envelopes.push(m);
-      for (const m of envelopes) {
-        const messageId = m.envelope?.messageId || `uid-${m.uid}`;
-        if (await isKnown(messageId)) continue;
-        const from = m.envelope?.from?.[0]?.address || '';
-        if (!(await isKnown.supplier(from))) { yield { messageId, from, date: m.envelope?.date, skip: true }; continue; }
-        const full = await client.fetchOne(m.uid, { source: true }, { uid: true });
-        const p = await simpleParser(full.source);
-        yield {
-          messageId, from, date: p.date || m.envelope?.date, subject: p.subject || '', text: p.text || '',
-          inReplyTo: p.inReplyTo, references: p.references,
-          attachments: (p.attachments || []).map(a => ({ filename: a.filename, contentType: a.contentType, content: a.content })),
-        };
-      }
-    } finally { lock.release(); }
-  } finally {
-    await client.logout().catch(() => {});
+  const ids = await gmail.listInbox(since, MAX_PER_SYNC);
+  for (const { id } of ids.reverse()) { // oldest first, so replies are applied in order
+    const meta = await gmail.metadata(id);
+    if (await isKnown(meta.messageId)) continue;
+    const from = addressOf(meta.from);
+    if (!(await isKnown.supplier(from))) { yield { messageId: meta.messageId, from, date: meta.date, skip: true }; continue; }
+    const p = await simpleParser(await gmail.rawMessage(id));
+    yield {
+      messageId: meta.messageId, threadId: meta.threadId, from, date: p.date || meta.date, subject: p.subject || '', text: p.text || '',
+      inReplyTo: p.inReplyTo, references: p.references,
+      attachments: (p.attachments || []).map(a => ({ filename: a.filename, contentType: a.contentType, content: a.content })),
+    };
   }
 }
 
-async function sync(source = imapMessages) {
+async function sync(source = gmailMessages) {
   const lookup = await supplierDirectory();
   // Look back far enough to re-read recent failures as well as new mail
   const { rows: [{ last, retry }] } = await queryAsTenant(`
@@ -254,4 +246,4 @@ async function sync(source = imapMessages) {
   return { counts, alerts };
 }
 
-module.exports = { sync, processMessage, supplierDirectory, stripQuoted };
+module.exports = { sync, processMessage, supplierDirectory, stripQuoted, addressOf };
