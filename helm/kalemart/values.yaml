@@ -9,7 +9,7 @@ frontend:
   enabled: true
   image:
     repository: kalemart/frontend
-    tag: sha-48e4a5b
+    tag: sha-e65b190
   replicaCount: 1
   service:
     type: ClusterIP
@@ -32,7 +32,7 @@ backend:
   enabled: true
   image:
     repository: kalemart/backend
-    tag: sha-48e4a5b
+    tag: sha-e65b190
   replicaCount: 1
   service:
     type: ClusterIP
@@ -67,7 +67,7 @@ worker:
   enabled: true
   image:
     repository: kalemart/worker
-    tag: sha-48e4a5b
+    tag: sha-e65b190
   replicaCount: 1
   env:
     NODE_ENV: production
@@ -82,7 +82,7 @@ aiService:
   enabled: true
   image:
     repository: kalemart/ai-service
-    tag: sha-48e4a5b
+    tag: sha-e65b190
   replicaCount: 1
   service:
     type: ClusterIP
@@ -130,7 +130,7 @@ sreAgent:
   enabled: true
   image:
     repository: kalemart/sre-agent
-    tag: sha-48e4a5b
+    tag: sha-e65b190
   externalUrl: "http://kalemart.local/sre"
 # Nightly Postgres dump to GCS (prod only — needs the GCE metadata server)
 dbBackup:
