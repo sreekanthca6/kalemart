@@ -4,8 +4,9 @@ const mailer = require('../services/mailer');
 const { logEvent } = require('../observability/log');
 const { buildPlan, blockersFor } = require('../services/purchasing/plan');
 const {
-  PROFILE_KEYS, companyProfile, createPO, dispatch, orderPdf, newId, badRequest, money,
+  PROFILE_KEYS, companyProfile, createPO, dispatch, orderPdf, orderEmail, newId, badRequest, money,
 } = require('../services/purchasing/orders');
+const { buildPoPdf } = require('../services/purchasing/pdf');
 const automation = require('../services/purchasing/automation');
 const gmail = require('../services/gmail');
 
@@ -394,6 +395,28 @@ router.get('/gmail/connect', async (req, res, next) => {
     const st = await mailer.status();
     if (!st.canConnect) throw badRequest(st.reason && /demo/.test(st.reason) ? st.reason : 'Gmail connection is not set up on this server');
     res.json({ url: gmail.authUrl(currentTenantId()) });
+  } catch (e) { next(e); }
+});
+
+// Email a sample order (with its PDF) from the store Gmail to itself — what suppliers will see
+router.post('/gmail/test', async (req, res, next) => {
+  try {
+    const st = await mailer.status();
+    if (st.mode !== 'gmail') throw badRequest(st.reason || 'Gmail is not connected');
+    const company = await companyProfile();
+    const po = { po_number: 'PO-TEST', created_at: new Date(), expected_date: null, note: 'TEST — this is a sample, not a real order' };
+    const supplier = { name: 'Sample Supplier', order_email: st.from, account_number: null };
+    const lines = [
+      { description: 'Kéfir nature 1 L', supplier_sku: 'SAMPLE-1', qty: 2, case_pack: 6, unit_cost: 21.5 },
+      { description: 'Barres protéinées', supplier_sku: 'SAMPLE-2', qty: 1, case_pack: 12, unit_cost: 30 },
+    ];
+    const { subject, body } = orderEmail(po, supplier, lines, company);
+    const pdf = await buildPoPdf({ po, supplier, lines, company });
+    const sent = await mailer.send({
+      to: st.from, subject: `[TEST] ${subject}`, text: body,
+      attachments: [{ filename: 'PO-TEST.pdf', content: pdf, contentType: 'application/pdf' }],
+    });
+    res.json({ to: sent.to });
   } catch (e) { next(e); }
 });
 

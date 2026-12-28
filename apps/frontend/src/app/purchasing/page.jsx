@@ -832,6 +832,12 @@ function GmailCard({ mail, onChange }) {
     try { window.location.href = (await apiJson('/api/purchasing/gmail/connect')).url; }
     catch (e) { setMsg({ tone: 'error', text: e.message }); setBusy(false); }
   };
+  const sendTest = async () => {
+    setBusy(true);
+    try { const r = await apiJson('/api/purchasing/gmail/test', { method: 'POST', body: {} }); setMsg({ tone: 'ok', text: `Sample order sent to ${r.to} — check that inbox (look for "[TEST]").` }); }
+    catch (e) { setMsg({ tone: 'error', text: e.message }); }
+    setBusy(false);
+  };
   const disconnect = async () => {
     setBusy(true);
     try { onChange(await apiJson('/api/purchasing/gmail/disconnect', { method: 'POST', body: {} })); setMsg({ tone: 'info', text: 'Gmail disconnected. Orders are recorded but not emailed.' }); }
@@ -861,6 +867,7 @@ function GmailCard({ mail, onChange }) {
           )}
         </div>
         {mail?.canConnect && (!c || c.status !== 'connected') && <Button primary disabled={busy} onClick={connect}>{c ? 'Reconnect Gmail' : 'Connect Gmail'}</Button>}
+        {c?.status === 'connected' && mail.mode === 'gmail' && <Button disabled={busy} onClick={sendTest}>Send me a test order</Button>}
         {c && <Button disabled={busy} onClick={disconnect}>Disconnect</Button>}
       </div>
       {mail && !mail.canConnect && !c && <div style={{ marginTop: 10 }}><Notice tone="warn">{mail.reason}</Notice></div>}
