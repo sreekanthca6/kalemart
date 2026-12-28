@@ -15,7 +15,7 @@ const FIELDS = {
   deliveryWeekdays: 'delivery_weekdays', orderNote: 'order_note', paymentTerms: 'payment_terms',
   acceptsCard: 'accepts_card', accountNumber: 'account_number', gstNumber: 'gst_number',
   qstNumber: 'qst_number', viaSupplierId: 'via_supplier_id', forms: 'forms', notes: 'notes',
-  sortOrder: 'sort_order',
+  sortOrder: 'sort_order', orderWeekdays: 'order_weekdays', autoSend: 'auto_send',
 };
 const JSON_COLS = new Set(['contacts', 'forms']);
 const COL_TO_FIELD = Object.fromEntries(Object.entries(FIELDS).map(([f, c]) => [c, f]));
@@ -47,8 +47,8 @@ function toColumns(body) {
     if (field === 'orderMethod' && !ORDER_METHODS.includes(v)) throw badRequest(`orderMethod must be one of ${ORDER_METHODS.join(', ')}`);
     if (field === 'name' && !v) throw badRequest('name is required');
     if (field === 'cutoffTime' && v && !/^\d{2}:\d{2}$/.test(v)) throw badRequest('cutoffTime must be HH:MM');
-    if (field === 'deliveryWeekdays' && v != null) {
-      if (!Array.isArray(v) || v.some(d => !Number.isInteger(d) || d < 0 || d > 6)) throw badRequest('deliveryWeekdays must be 0-6');
+    if ((field === 'deliveryWeekdays' || field === 'orderWeekdays') && v != null) {
+      if (!Array.isArray(v) || v.some(d => !Number.isInteger(d) || d < 0 || d > 6)) throw badRequest(`${field} must be 0-6`);
     }
     if (JSON_COLS.has(col)) v = JSON.stringify(v ?? (col === 'contacts' ? [] : {}));
     cols.push(col); vals.push(v);

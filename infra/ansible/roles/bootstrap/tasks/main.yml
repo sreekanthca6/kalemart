@@ -96,6 +96,7 @@
       --namespace=kalemart \
       --from-literal=SMTP_USER='{{ smtp_user }}' \
       --from-literal=SMTP_PASS='{{ smtp_pass }}' \
+      --from-literal=MAIL_ACCOUNT_EMAIL='{{ mail_account_email }}' \
       --dry-run=client -o yaml | k3s kubectl apply -f -
   become: yes
   changed_when: false

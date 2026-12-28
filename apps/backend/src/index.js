@@ -18,6 +18,8 @@ app.use(requestLogger);
 // Public routes
 app.get('/health', (_req, res) => res.json({ status: 'ok', service: 'backend', env: config.nodeEnv }));
 app.use('/auth', require('./routes/auth'));
+// Public approval links (token in the URL) — must be mounted before the /api auth guard
+app.use('/api/public', require('./routes/approvals'));
 
 // All /api routes require a valid JWT — tenant context set by authMiddleware
 app.use('/api', authMiddleware);
@@ -28,7 +30,6 @@ app.use('/api/shopify', require('./routes/shopify'));
 app.use('/api/ai', require('./routes/ai'));
 app.use('/api/supervisor', require('./routes/supervisor'));
 app.use('/api/finance',      require('./routes/finance'));
-app.use('/api/order-basket', require('./routes/orderBasket'));
 app.use('/api/bookkeeping',  require('./routes/bookkeeping'));
 app.use('/api/tax',          require('./routes/tax'));
 app.use('/api/setup',        require('./routes/setup'));
@@ -50,6 +51,7 @@ async function start() {
   }
   server = app.listen(config.port, () => {
     console.log(JSON.stringify({ event: 'server_start', port: config.port, env: config.nodeEnv }));
+    require('./services/purchasing/automation').startScheduler();
   });
 }
 

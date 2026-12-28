@@ -352,15 +352,63 @@ CREATE TABLE IF NOT EXISTS supplier_claims (
   created_at  TIMESTAMPTZ DEFAULT NOW()
 );
 
+-- ── Purchasing automation ─────────────────────────────────────────────────────
+
+ALTER TABLE suppliers ADD COLUMN IF NOT EXISTS order_weekdays INTEGER[];          -- days the app drafts an order (0=Sun)
+ALTER TABLE suppliers ADD COLUMN IF NOT EXISTS auto_send BOOLEAN NOT NULL DEFAULT false;
+
+ALTER TABLE purchase_orders ADD COLUMN IF NOT EXISTS auto_drafted      BOOLEAN NOT NULL DEFAULT false;
+ALTER TABLE purchase_orders ADD COLUMN IF NOT EXISTS draft_expires_at  TIMESTAMPTZ;
+ALTER TABLE purchase_orders ADD COLUMN IF NOT EXISTS confirmation      TEXT;        -- pending | confirmed | needs_attention
+ALTER TABLE purchase_orders ADD COLUMN IF NOT EXISTS confirmation_note TEXT;
+ALTER TABLE purchase_orders ADD COLUMN IF NOT EXISTS last_reply_at     TIMESTAMPTZ;
+ALTER TABLE purchase_orders ADD COLUMN IF NOT EXISTS followup_sent_at  TIMESTAMPTZ;
+
+ALTER TABLE supplier_invoices ADD COLUMN IF NOT EXISTS source            TEXT NOT NULL DEFAULT 'manual'; -- manual | email
+ALTER TABLE supplier_invoices ADD COLUMN IF NOT EXISTS source_message_id TEXT;
+ALTER TABLE supplier_invoices ADD COLUMN IF NOT EXISTS pdf_name          TEXT;
+ALTER TABLE supplier_invoices ADD COLUMN IF NOT EXISTS pdf               BYTEA;
+ALTER TABLE supplier_invoices ADD COLUMN IF NOT EXISTS extracted         JSONB;
+
+-- Every supplier email the mailbox sync looked at, so nothing is processed twice
+CREATE TABLE IF NOT EXISTS mail_messages (
+  id          SERIAL PRIMARY KEY,
+  tenant_id   TEXT NOT NULL,
+  message_id  TEXT NOT NULL,
+  supplier_id TEXT REFERENCES suppliers(id) ON DELETE SET NULL,
+  po_id       TEXT REFERENCES purchase_orders(id) ON DELETE SET NULL,
+  invoice_id  TEXT REFERENCES supplier_invoices(id) ON DELETE SET NULL,
+  from_addr   TEXT,
+  subject     TEXT,
+  received_at TIMESTAMPTZ,
+  kind        TEXT NOT NULL,              -- order_reply | invoice | ignored | error
+  summary     TEXT,
+  created_at  TIMESTAMPTZ DEFAULT NOW(),
+  UNIQUE (tenant_id, message_id)
+);
+ALTER TABLE mail_messages ADD COLUMN IF NOT EXISTS attempts INTEGER NOT NULL DEFAULT 1; -- retries after errors
+
+-- One-tap "Approve all" links emailed with the morning draft summary
+CREATE TABLE IF NOT EXISTS approval_requests (
+  id         TEXT PRIMARY KEY,
+  tenant_id  TEXT NOT NULL,
+  token_hash TEXT NOT NULL UNIQUE,
+  po_ids     TEXT[] NOT NULL,
+  expires_at TIMESTAMPTZ NOT NULL,
+  used_at    TIMESTAMPTZ,
+  created_at TIMESTAMPTZ DEFAULT NOW()
+);
+
 GRANT SELECT, INSERT, UPDATE, DELETE ON suppliers, supplier_log, product_suppliers, purchase_orders,
-  purchase_order_lines, supplier_invoices, supplier_claims TO kalemart_app;
+  purchase_order_lines, supplier_invoices, supplier_claims, mail_messages, approval_requests TO kalemart_app;
 GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO kalemart_app;
 
 DO $$
 DECLARE t TEXT;
 BEGIN
   FOREACH t IN ARRAY ARRAY['suppliers','supplier_log','product_suppliers','purchase_orders',
-                           'purchase_order_lines','supplier_invoices','supplier_claims'] LOOP
+                           'purchase_order_lines','supplier_invoices','supplier_claims',
+                           'mail_messages','approval_requests'] LOOP
     EXECUTE format('ALTER TABLE %I ENABLE ROW LEVEL SECURITY', t);
     EXECUTE format('ALTER TABLE %I FORCE ROW LEVEL SECURITY', t);
     EXECUTE format('DROP POLICY IF EXISTS tenant_isolation ON %I', t);

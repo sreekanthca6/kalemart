@@ -86,10 +86,6 @@ export const api = {
   getPnl:          (months)     => request(`/finance/pnl${months ? `?months=${months}` : ''}`),
   getTopProducts:  (limit)      => request(`/finance/top-products${limit ? `?limit=${limit}` : ''}`),
 
-  // Order basket / restock
-  getOrderBasket:  ()           => request('/order-basket'),
-  approveBasket:   (items, schedule) => request('/order-basket/approve', { method: 'POST', body: JSON.stringify({ items, schedule }) }),
-
   // Setup
   getSetupStatus:  ()           => request('/setup/status'),
   saveConfig:      (updates)    => request('/setup/config', { method: 'POST', body: JSON.stringify(updates) }),

@@ -41,5 +41,6 @@
     grafana_admin_password:        "{{ lookup('env', 'GRAFANA_ADMIN_PASSWORD') | default('kalemart123') }}"
     smtp_user:                     "{{ lookup('env', 'SMTP_USER') }}"
     smtp_pass:                     "{{ lookup('env', 'SMTP_PASS') }}"
+    mail_account_email:            "{{ lookup('env', 'MAIL_ACCOUNT_EMAIL') }}"
   roles:
     - bootstrap

@@ -24,6 +24,8 @@ backend:
     NODE_ENV: production
     # Sends from the Gmail account in the kalemart-mail secret; records only until it exists
     MAIL_MODE: smtp
+    # Base for the emailed "Approve all" links
+    APP_URL: https://kalemart.sreekanthp.com
   resources:
     requests:
       cpu: 200m

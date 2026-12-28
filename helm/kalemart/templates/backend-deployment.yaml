@@ -70,6 +70,13 @@ spec:
                   name: kalemart-mail
                   key: SMTP_PASS
                   optional: true
+            # Only the store account that logs in with this email may use the mailbox
+            - name: MAIL_ACCOUNT_EMAIL
+              valueFrom:
+                secretKeyRef:
+                  name: kalemart-mail
+                  key: MAIL_ACCOUNT_EMAIL
+                  optional: true
           resources:
             {{- toYaml .Values.backend.resources | nindent 12 }}
           lifecycle:

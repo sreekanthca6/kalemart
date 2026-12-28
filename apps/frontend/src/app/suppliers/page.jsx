@@ -253,6 +253,7 @@ function SupplierDrawer({ id, suppliers, onClose, onChanged }) {
       contacts: data.contacts?.length ? data.contacts : [],
       forms: data.forms || {},
       deliveryWeekdays: data.deliveryWeekdays || [],
+      orderWeekdays: data.orderWeekdays || [],
     });
   };
   useEffect(() => { load().catch(e => setMsg({ tone: 'error', text: e.message })); }, [id]);
@@ -336,19 +337,14 @@ function SupplierDrawer({ id, suppliers, onClose, onChanged }) {
         <Field label="Lead time (business days)"><Input type="number" min="0" value={form.leadDays ?? ''} onChange={e => set('leadDays', e.target.value)} /></Field>
         <Field label="Order cut-off" hint="Orders after this time count as next day"><Input type="time" value={form.cutoffTime || ''} onChange={e => set('cutoffTime', e.target.value)} /></Field>
         <Field label="Delivery days" wide hint="Leave empty if they deliver any business day">
-          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-            {WEEKDAYS.map((d, i) => {
-              const on = form.deliveryWeekdays.includes(i);
-              return (
-                <button key={d} type="button"
-                  onClick={() => set('deliveryWeekdays', on ? form.deliveryWeekdays.filter(x => x !== i) : [...form.deliveryWeekdays, i].sort())}
-                  style={{ padding: '6px 10px', borderRadius: 8, fontSize: 12, fontWeight: 600, cursor: 'pointer',
-                    background: on ? 'var(--brand)' : 'var(--surface-2)', color: on ? '#fff' : 'var(--text-2)', border: '1px solid var(--border)' }}>
-                  {d}
-                </button>
-              );
-            })}
-          </div>
+          <DayPicker value={form.deliveryWeekdays} onChange={v => set('deliveryWeekdays', v)} />
+        </Field>
+        <Field label="Order days" wide hint="The app prepares this supplier's order on these mornings (needs automatic drafts on in Purchasing → Settings)">
+          <DayPicker value={form.orderWeekdays} onChange={v => set('orderWeekdays', v)} />
+        </Field>
+        <Field label="When the order is prepared" wide>
+          <Select value={String(!!form.autoSend)} onChange={e => set('autoSend', e.target.value === 'true')}
+            options={[{ value: 'false', label: 'Wait for my approval (recommended)' }, { value: 'true', label: 'Send automatically — no approval' }]} />
         </Field>
         <Field label="Ordering notes" wide><TextArea rows={2} value={form.orderNote || ''} onChange={e => set('orderNote', e.target.value)} /></Field>
         <Field label="Bought through (distributor)">
@@ -423,6 +419,23 @@ function SupplierDrawer({ id, suppliers, onClose, onChanged }) {
         </div>
       )) : <p style={{ fontSize: 12, color: 'var(--text-3)' }}>No history yet.</p>}
     </Drawer>
+  );
+}
+
+function DayPicker({ value, onChange }) {
+  return (
+    <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+      {WEEKDAYS.map((d, i) => {
+        const on = value.includes(i);
+        return (
+          <button key={d} type="button" onClick={() => onChange(on ? value.filter(x => x !== i) : [...value, i].sort())}
+            style={{ padding: '6px 10px', borderRadius: 8, fontSize: 12, fontWeight: 600, cursor: 'pointer',
+              background: on ? 'var(--brand)' : 'var(--surface-2)', color: on ? '#fff' : 'var(--text-2)', border: '1px solid var(--border)' }}>
+            {d}
+          </button>
+        );
+      })}
+    </div>
   );
 }
 
