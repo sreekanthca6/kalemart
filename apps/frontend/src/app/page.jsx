@@ -15,6 +15,14 @@ function greeting() {
   return 'Good evening';
 }
 
+// Depends on the visitor's clock, so render it only after mount: the server's
+// timezone would otherwise produce different text and break hydration.
+function Greeting() {
+  const [text, setText] = useState('\u00a0');
+  useEffect(() => { setText(greeting()); }, []);
+  return text;
+}
+
 // ─── KPI Card ─────────────────────────────────────────────────────────────────
 
 function KpiCard({ label, value, sub, accentColor, icon, delay = 0 }) {
@@ -216,7 +224,7 @@ export default function Dashboard() {
             color: 'var(--text)',
             lineHeight: 1,
             letterSpacing: '-0.01em',
-          }}>{greeting()}</h1>
+          }}><Greeting /></h1>
           <p style={{
             fontFamily: 'var(--font-body)',
             fontSize: 13,

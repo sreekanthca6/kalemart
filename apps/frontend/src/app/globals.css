@@ -23,6 +23,7 @@
     --amber-dim:   rgba(212,144,61,0.12);
     --red:         #d95b47;
     --red-dim:     rgba(217,91,71,0.12);
+    --critical:    var(--red);
     --blue:        #5b9fd4;
     --blue-dim:    rgba(91,159,212,0.12);
 

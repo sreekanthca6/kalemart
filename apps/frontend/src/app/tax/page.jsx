@@ -3,6 +3,9 @@ import { useState, useEffect } from 'react';
 import { authFetch } from '../../lib/api';
 
 const CAD = n => n == null ? '—' : `$${Math.abs(n).toLocaleString('en-CA', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+// Tax dates are calendar dates sent as UTC midnight; format in UTC so they don't shift a day.
+const fmtDate = d => d ? new Date(d).toLocaleDateString('en-CA', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' }) : '—';
+const fmtMonth = d => d ? new Date(d).toLocaleDateString('en-CA', { month: 'short', year: 'numeric', timeZone: 'UTC' }) : '—';
 const pct = n => `${(n * 100).toFixed(3)}%`;
 
 function StatusBadge({ status, urgent }) {
@@ -38,7 +41,7 @@ function ReturnModal({ period, onClose, onFiled }) {
         <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 24 }}>
           <div>
             <p style={{ fontFamily: 'var(--font-mono)', fontSize: 10, color: 'var(--text-3)', letterSpacing: '0.1em', textTransform: 'uppercase' }}>TPS/TVQ Return</p>
-            <h2 style={{ fontFamily: 'var(--font-display)', fontSize: 24, fontWeight: 400, fontStyle: 'italic', marginTop: 4 }}>{period.period}</h2>
+            <h2 style={{ fontFamily: 'var(--font-display)', fontSize: 24, fontWeight: 400, fontStyle: 'italic', marginTop: 4 }}>{period.label}</h2>
           </div>
           <button onClick={onClose} style={{ background: 'none', border: 'none', fontSize: 22, cursor: 'pointer', color: 'var(--text-3)' }}>×</button>
         </div>
@@ -97,7 +100,7 @@ function ReturnModal({ period, onClose, onFiled }) {
               <p style={{ fontSize: 11, color: 'var(--text-3)', lineHeight: 1.5 }}>
                 <strong>TPS</strong> → File with CRA via My Business Account or netfile.cra.gc.ca<br />
                 <strong>TVQ</strong> → File with Revenu Québec via clicSEQUR-Express or clic.revenuquebec.ca<br />
-                Filing due: <strong style={{ color: 'var(--text)' }}>{detail.filing_due}</strong>
+                Filing due: <strong style={{ color: 'var(--text)' }}>{fmtDate(detail.filing_due)}</strong>
               </p>
             </div>
 
@@ -156,7 +159,13 @@ export default function TaxPage() {
 
   useEffect(() => { load(); }, []);
 
-  const selectedPeriod = selected ? summary.find(s => s.id === selected) : null;
+  const periodLabel = id => {
+    const p = periods.find(x => x.id === id);
+    return p ? `${fmtMonth(p.period_start)} – ${fmtMonth(p.period_end)}` : '—';
+  };
+
+  const selectedSummary = selected ? summary.find(s => s.id === selected) : null;
+  const selectedPeriod = selectedSummary && { ...selectedSummary, label: periodLabel(selected) };
 
   return (
     <div>
@@ -178,7 +187,7 @@ export default function TaxPage() {
           <div>
             <p style={{ fontWeight: 600, fontSize: 13, color: 'var(--red)' }}>Return due soon</p>
             <p style={{ fontSize: 12, color: 'var(--text-2)', marginTop: 2 }}>
-              {summary.filter(s => s.urgent).map(s => `${s.period} (due ${s.filingDue})`).join(' · ')}
+              {summary.filter(s => s.urgent).map(s => `${periodLabel(s.id)} (due ${fmtDate(s.filingDue)})`).join(' · ')}
             </p>
           </div>
         </div>
@@ -198,8 +207,8 @@ export default function TaxPage() {
                     {p.period_start?.slice(0,7)} → {p.period_end?.slice(0,7)}
                   </p>
                   <p style={{ fontWeight: 600, fontSize: 15, marginTop: 4 }}>
-                    {new Date(p.period_start).toLocaleString('en-CA', { month: 'short', year: 'numeric' })} –{' '}
-                    {new Date(p.period_end).toLocaleString('en-CA', { month: 'short', year: 'numeric' })}
+                    {fmtMonth(p.period_start)} –{' '}
+                    {fmtMonth(p.period_end)}
                   </p>
                 </div>
                 <StatusBadge status={p.status} urgent={summary.find(s=>s.id===p.id)?.urgent} />
@@ -221,7 +230,7 @@ export default function TaxPage() {
 
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                 <span style={{ fontSize: 11, color: 'var(--text-3)' }}>
-                  Due {p.filing_due} · {summary.find(s=>s.id===p.id)?.daysUntilDue > 0 ? `${summary.find(s=>s.id===p.id)?.daysUntilDue}d remaining` : 'Overdue'}
+                  Due {fmtDate(p.filing_due)} · {summary.find(s=>s.id===p.id)?.daysUntilDue > 0 ? `${summary.find(s=>s.id===p.id)?.daysUntilDue}d remaining` : 'Overdue'}
                 </span>
                 <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--brand)' }}>View Return →</span>
               </div>

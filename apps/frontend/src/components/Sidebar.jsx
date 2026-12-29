@@ -277,7 +277,7 @@ export default function Sidebar() {
             fontFamily: 'var(--font-mono)',
             color: '#636366',
             letterSpacing: '0.04em',
-          }}>live · local</span>
+          }}>live</span>
         </div>
       </div>
     </aside>
